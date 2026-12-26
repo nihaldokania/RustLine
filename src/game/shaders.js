@@ -16,7 +16,9 @@ uniform vec3 uHLp, uHLd, uFogA, uFogB, uAmb;
 uniform vec4 uRoad;                   // road frame near the player: centre x,z and right-hand normal x,z
 uniform sampler2D uGr, uGrN;
 uniform samplerCube uEnv; uniform vec3 uEnvP; uniform float uGI;
-uniform vec4 uSh[7];                  // car footprints: x, z, yaw, present
+uniform vec4 uSh[7];                  // car footprints: x, z, cos and sin of the heading
+// undo a car's heading: world direction to car space
+vec3 toCar(vec3 p,vec4 car){return vec3(car.z*p.x+car.w*p.z,p.y,car.z*p.z-car.w*p.x);}
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h22(vec2 p){return vec2(h21(p),h21(p+37.7));}
@@ -38,12 +40,14 @@ vec3 env(vec3 P,vec3 R,float r){
 #ifdef SHADOW
 // soft shadows: how closely does the ray to the light pass each car? Penumbra widens with distance from the caster.
 float carSh(vec3 P,vec3 L,float mx,int from){float s=1.;const vec3 H=vec3(.97,.56,2.2);
-  for(int i=from;i<7;i++){vec3 q=P-vec3(uSh[i].x,.60,uSh[i].y);if(uSh[i].w<.5||dot(q,q)>1400.)continue;
-    vec3 o=rotY(q,-uSh[i].z)/H,d=rotY(L,-uSh[i].z)/H;float t=clamp(-dot(o,d)/dot(d,d),0.,mx);q=o+d*t;q*=q;float l=sqrt(sqrt(dot(q,q))),w=.07+.035*t;
+  // lamps are high up, so only a car within a few metres can block one. Headlights throw long shadows.
+  float reach=from==0?110.:1400.;
+  for(int i=from;i<7;i++){vec3 q=P-vec3(uSh[i].x,.60,uSh[i].y);if(dot(q,q)>reach)continue;
+    vec3 o=toCar(q,uSh[i])/H,d=toCar(L,uSh[i])/H;float t=clamp(-dot(o,d)/dot(d,d),0.,mx);q=o+d*t;q*=q;float l=sqrt(sqrt(dot(q,q))),w=.07+.035*t;
     s*=mix(1.,smoothstep(1.-w*1.6,1.+w,l),smoothstep(0.,.25,t));}
   return mix(1.,s,uGI);}
 #elif defined(INTERIOR)
-float carSh(vec3 P,vec3 L,float mx,int from){vec3 o=rotY(P-vec3(uSh[0].x,0.,uSh[0].y),-uSh[0].z),d=rotY(L,-uSh[0].z);
+float carSh(vec3 P,vec3 L,float mx,int from){vec3 o=toCar(P-vec3(uSh[0].x,0.,uSh[0].y),uSh[0]),d=toCar(L,uSh[0]);
   float t=(1.13-o.y)/max(d.y,.02);vec3 h=o+d*t;float w=smoothstep(-.08,-.20,h.z)*smoothstep(.80,.66,abs(h.x));   // windscreen
   float ts=(.74*sign(d.x)-o.x)/(abs(d.x)<.01?.01:d.x);vec3 q=o+d*ts;w=max(w,smoothstep(.80,.84,q.y)*smoothstep(1.12,1.06,q.y)*smoothstep(-.62,-.50,q.z)*.8);   // side glass
   return w*.8+.015;}
@@ -381,8 +385,8 @@ void main(){
   if(uPBR<.5){alb=vec3(.05);N=vec3(0.,1.,0.);}
   vec3 c=lit(vP,N,V,alb,max(r,.22),0.);
   float sh=1.,ug=0.;
-  for(int i=0;i<7;i++){vec3 q=vec3(w.x-uSh[i].x,0.,w.y-uSh[i].y);q=rotY(q,-uSh[i].z);float b=length(max(abs(q.xz)-vec2(.62,1.75),0.));
-    sh*=1.-uSh[i].w*(1.-smoothstep(0.,.55,b))*mix(.93,.80,uGI);if(i==0)ug=exp(-b*2.1)*uSh[0].w;}
+  for(int i=0;i<7;i++){vec3 q=vec3(w.x-uSh[i].x,0.,w.y-uSh[i].y);if(dot(q,q)>60.)continue;q=toCar(q,uSh[i]);float b=length(max(abs(q.xz)-vec2(.62,1.75),0.));
+    sh*=1.-(1.-smoothstep(0.,.55,b))*mix(.93,.80,uGI);if(i==0)ug=exp(-b*2.1);}
   c*=sh;
   // planar reflection: same pixel, mirrored horizontally by the mirror camera's handedness
   float nv=max(dot(N,V),0.),F=mix(.16,1.,pow(1.-nv,2.6));
@@ -464,6 +468,10 @@ void main(){
   float f=smoothstep(85.,45.,D);gl_FragColor=vec4(gi/float(TAPS)*4.*f,mix(1.,clamp(1.-occ/ow*2.1,0.,1.),f));
 }`;
 
+// Smooths that noisy result at its own low resolution without crossing edges, so the full-size pass has little left to do
+const F_GIB = /* glsl */ `precision highp float;varying vec2 vUv;uniform sampler2D uScene,uGiT;uniform vec2 uVPx;
+void main(){float D=texture2D(uScene,vUv).a,w=0.;vec4 c=vec4(0.);for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 q=vUv+(vec2(x,y)+.5)*uVPx;float d=texture2D(uScene,q).a,k=exp(-abs(d-D)*3./(.4+D*.12))+1e-3;c+=texture2D(uGiT,q)*k;w+=k;}gl_FragColor=c/w;}`;
+
 // ---------- 4. Bloom: threshold, then a 13-tap down / tent up pyramid ----------
 const F_DOWN = /* glsl */ `precision highp float;varying vec2 vUv;uniform sampler2D uA,uB;uniform vec2 uPx;uniform float uFirst,uVolOn;
 vec3 s(vec2 o){vec2 u=vUv+o*uPx;vec3 c=texture2D(uA,u).rgb;if(uFirst>.5){c+=texture2D(uB,u).rgb*uVolOn;c=min(c,vec3(24.));float l=max(c.r,max(c.g,c.b));c*=smoothstep(.55,1.7,l);c/=1.+l*.06;}return c;}
@@ -489,8 +497,8 @@ vec3 glass(vec2 uv){vec2 q=vec2(uv.x*uAsp,uv.y),o=vec2(0.);float right=step(.42*
     float alive=step(tm+.02,age)*step(l==0?.62:.40,h1(id+n+5.));o+=f*smoothstep(r,r*.55,d)*alive*(l==0?.085:l==1?.05:.03);}
   float th=WA*(.5-.5*cos(6.2832*uT/WT));float bl=uWipe*smoothstep(.011,.006,abs(a-th)*len)*step(.16,len)*step(len,1.02);
   return vec3(o,bl);}
-vec3 vol(vec2 u){vec3 c=vec3(0.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++)c+=texture2D(uVol,u+vec2(x,y)*uVPx).rgb*(2.-abs(float(x)))*(2.-abs(float(y)));return c/16.;}
-vec4 gi(vec2 u,float D){vec4 c=vec4(0.);float w=0.;for(int y=-2;y<2;y++)for(int x=-2;x<2;x++){vec2 q=u+(vec2(x,y)+.5)*uGPx;float d=texture2D(uScene,q).a,k=exp(-abs(d-D)*3./(.4+D*.12))+1e-3;c+=texture2D(uGiT,q)*k;w+=k;}return c/w;}
+vec3 vol(vec2 u){vec3 c=vec3(0.);for(int y=-1;y<2;y+=2)for(int x=-1;x<2;x+=2)c+=texture2D(uVol,u+vec2(x,y)*uVPx*.6).rgb;return c*.25;}
+vec4 gi(vec2 u,float D){vec4 c=vec4(0.);float w=0.;for(int y=-1;y<1;y++)for(int x=-1;x<1;x++){vec2 q=u+(vec2(x,y)+.5)*uGPx;float d=texture2D(uScene,q).a,k=exp(-abs(d-D)*3./(.4+D*.12))+1e-3;c+=texture2D(uGiT,q)*k;w+=k;}return c/w;}
 // AgX (Troy Sobotka), polynomial fit by Benjamin Wrensch: bright neon rolls off to white the way film does
 vec3 agx(vec3 c){c=mat3(.842479062,.042328242,.042375655,.0784336,.878468636,.0784336,.079223745,.079166127,.879142974)*c;
   c=(clamp(log2(max(c,1e-10)),-12.47393,4.026069)+12.47393)/16.5;vec3 x2=c*c,x4=x2*x2;c=15.5*x4*x2-40.14*x4*c+31.96*x4-6.868*x2*c+.4298*x2+.1191*c-.00232;
@@ -502,7 +510,7 @@ void main(){
   if(uLens>.5){
     // where was this point of the city one shutter ago? cars travel with the camera, so they stay sharp
     vec3 wp=uCamP+normalize(uFw+p.x*2.*uRt+p.y*2.*uUp)*min(D,600.);vec4 q=uPVP*vec4(wp,1.);vec2 vel=(uv-(q.xy/q.w*.5+.5))*uShut;vel*=min(1.,.022/max(length(vel),1e-5));
-    for(int i=0;i<7;i++){vec3 o=wp-vec3(uSh[i].x,0.,uSh[i].y);float a=-uSh[i].z,cs=cos(a),sn=sin(a);vec2 l=abs(vec2(cs*o.x-sn*o.z,sn*o.x+cs*o.z));if(uSh[i].w>.5&&l.x<1.15&&l.y<2.5&&o.y<1.6&&o.y>.04)vel=vec2(0.);}
+    for(int i=0;i<7;i++){vec3 o=wp-vec3(uSh[i].x,0.,uSh[i].y);vec2 l=abs(vec2(uSh[i].z*o.x+uSh[i].w*o.z,uSh[i].z*o.z-uSh[i].w*o.x));if(l.x<1.15&&l.y<2.5&&o.y<1.6&&o.y>.04)vel=vec2(0.);}
     if(D<1.9)vel=vec2(0.);
     float coc=smoothstep(uFoc.x,uFoc.y,D)*uFoc.z+smoothstep(4.,1.2,D)*uFoc.w;
     if(coc>.35||length(vel/uPx)>.7){float j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))),w=1.;
@@ -544,6 +552,7 @@ export {
   V_FS,
   F_VOL,
   F_GI,
+  F_GIB,
   F_DOWN,
   F_UP,
   F_FINAL,

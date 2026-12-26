@@ -2,13 +2,13 @@
 
 The rules of driving, with no graphics, sound or keyboard. The game calls the same functions, so a driver trained here behaves the same there.
 
-| File | What it does |
-|---|---|
-| `track.ts` | Road shape and road coordinates |
-| `car.ts` | Car physics: `stepCar(car, controls, dt, options)` |
-| `race.ts` | Starting grid, hand-written rivals, contact, slipstream, standings |
-| `env.ts` | `DriveEnv`: a race you can reset, step and observe |
-| `math.ts` | Small helpers and the seeded random generator |
+| File       | What it does                                                       |
+| ---------- | ------------------------------------------------------------------ |
+| `track.ts` | Road shape and road coordinates                                    |
+| `car.ts`   | Car physics: `stepCar(car, controls, dt, options)`                 |
+| `race.ts`  | Starting grid, hand-written rivals, contact, slipstream, standings |
+| `env.ts`   | `DriveEnv`: a race you can reset, step and observe                 |
+| `math.ts`  | Small helpers and the seeded random generator                      |
 
 Read `car.ts` first, then `env.ts`.
 

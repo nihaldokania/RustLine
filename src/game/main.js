@@ -36,6 +36,7 @@ import {
   V_FS,
   F_VOL,
   F_GI,
+  F_GIB,
   F_DOWN,
   F_UP,
   F_FINAL,
@@ -45,6 +46,7 @@ import { dist, signAtlas, inst, BOXSPEC, put, City, lampAt } from './city';
 import { carGeo } from './cars';
 import { Crowd } from './people';
 import { EYE, cockpitGeo, V_INT, F_INT, Dials } from './cockpit';
+import { AutoQuality } from './quality';
 import { Score, Player } from './soundtrack';
 import { makeRivals, clockT } from './rivals';
 
@@ -263,7 +265,9 @@ import { makeRivals, clockT } from './rivals';
         cabin = new THREE.Mesh(cockpitGeo(), mInt);
       cabin.frustumCulled = false;
       cabin.visible = false;
-      cabin.renderOrder = -1;
+      // nearest things first: what they cover is never shaded
+      cabin.renderOrder = -3;
+      carM.forEach((m) => (m.renderOrder = -2));
       intU.uScr.value = dials.t;
       const rearT = rt(416, 108, { depthBuffer: true }),
         rcam = new THREE.PerspectiveCamera(17, 416 / 108, 0.3, 700);
@@ -352,6 +356,8 @@ import { makeRivals, clockT } from './rivals';
           uFr: VU.uFr,
         },
         mGI = (n) => fsm(F_GI, giU, { TAPS: n }),
+        gibU = { uScene: giU.uScene, uGiT: { value: null }, uVPx: giU.uVPx },
+        mGIB = fsm(F_GIB, gibU),
         dU = {
           uA: { value: null },
           uB: { value: null },
@@ -405,7 +411,7 @@ import { makeRivals, clockT } from './rivals';
       const QUAL = {
         low: { px: 0.62e6, msaa: 0, ref: 0.4, vol: 0.33, steps: 16, gi: 0.4, taps: 10 },
         medium: { px: 1.3e6, msaa: 4, ref: 0.5, vol: 0.45, steps: 26, gi: 0.5, taps: 16 },
-        high: { px: 2.4e6, msaa: 4, ref: 0.65, vol: 0.55, steps: 40, gi: 0.6, taps: 26 },
+        high: { px: 2.4e6, msaa: 4, ref: 0.55, vol: 0.45, steps: 32, gi: 0.5, taps: 18 },
       };
       let qMode = store.get('q', 'auto'),
         q = qMode === 'auto' ? (touch ? 'low' : 'medium') : qMode,
@@ -413,6 +419,7 @@ import { makeRivals, clockT } from './rivals';
         T = {},
         vm = null,
         gm_ = null;
+      let auto = new AutoQuality(q);
       function targets() {
         for (const k in T) [].concat(T[k]).forEach((t) => t.dispose());
         const Q = QUAL[q],
@@ -432,6 +439,7 @@ import { makeRivals, clockT } from './rivals';
           }),
           vol: rt(W * Q.vol, H * Q.vol),
           gi: rt(W * Q.gi, H * Q.gi),
+          gib: rt(W * Q.gi, H * Q.gi),
           down: [],
           up: [],
         };
@@ -551,7 +559,11 @@ import { makeRivals, clockT } from './rivals';
           VU.uScene.value = giU.uScene.value = T.main.texture;
           U_cam(vm);
           if (on.vol) pass(vm, T.vol);
-          if (on.gi) pass(gm_, T.gi);
+          if (on.gi) {
+            pass(gm_, T.gi);
+            gibU.uGiT.value = T.gi.texture;
+            pass(mGIB, T.gib);
+          }
         }
         if (on.bloom) {
           dU.uVolOn.value = on.vol;
@@ -579,7 +591,7 @@ import { makeRivals, clockT } from './rivals';
         G.uVolOn.value = on.vol;
         G.uBloomOn.value = on.bloom;
         G.uGrade.value = on.grade;
-        G.uGiT.value = T.gi.texture;
+        G.uGiT.value = T.gib.texture;
         G.uLens.value = on.lens;
         G.uCamP.value.copy(cam.position);
         const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
@@ -1111,7 +1123,7 @@ import { makeRivals, clockT } from './rivals';
         hero.touch();
         S.camP = [x, z];
         S.hp = [x, bob, z];
-        SH[0].set(x, z, yaw, 1);
+        SH[0].set(x, z, cos(yaw), sin(yaw));
         U.uHLp.value.set(x + fw[0] * 2.2, 0.62, z + fw[1] * 2.2);
         U.uHLd.value.set(fw[0], -0.045, fw[1]).normalize();
         U.uVel.value.set(fw[0] * S.v, 0, fw[1] * S.v);
@@ -1165,7 +1177,10 @@ import { makeRivals, clockT } from './rivals';
           }
         sedans.touch();
         vans.touch();
-        for (let i = 0; i < 6; i++) near[i] ? SH[i + 1].set(...near[i].w, 1) : SH[i + 1].set(0, 1e4, 0, 0);
+        for (let i = 0; i < 6; i++) {
+          const w = near[i]?.w;
+          w ? SH[i + 1].set(w[0], w[1], cos(w[2]), sin(w[2])) : SH[i + 1].set(0, 1e4, 1, 0);
+        }
         for (let i = 0; i < 2; i++) {
           const e = i ? 1 : -1;
           VU.uBm.value[i].set(
@@ -1857,6 +1872,7 @@ import { makeRivals, clockT } from './rivals';
         qMode = qs[(qs.indexOf(qMode) + 1) % 4];
         q = qMode === 'auto' ? (touch ? 'low' : 'medium') : qMode;
         dyns = 1;
+        auto = new AutoQuality(q);
         store.set('q', qMode);
         ql();
         targets();
@@ -1959,7 +1975,6 @@ import { makeRivals, clockT } from './rivals';
       let last = 0,
         acc = 0,
         fr = 0,
-        slow = 0,
         raf = 0;
       function frame(t) {
         raf = requestAnimationFrame(frame);
@@ -1975,40 +1990,27 @@ import { makeRivals, clockT } from './rivals';
         dtL = raw || 1 / 60;
         draw();
         nameTags();
+        if (auto.sample(raw) && qMode === 'auto') {
+          q = auto.level;
+          dyns = auto.scale;
+          targets();
+        }
         if (raw < 2) {
           acc += raw;
           fr++;
         }
         if (acc > 1) {
-          const f = fr / acc,
-            n = on.inst
-              ? city.b.max +
-                city.p.max +
-                city.s.max +
-                dyn.geometry.instanceCount +
-                NR +
-                crowd.n * 2 +
-                (race() ? 6 : NT + 1)
-              : 3 + dyn.geometry.instanceCount + NR + 6;
+          const n = on.inst
+            ? city.b.max +
+              city.p.max +
+              city.s.max +
+              dyn.geometry.instanceCount +
+              NR +
+              crowd.n * 2 +
+              (race() ? 6 : NT + 1)
+            : 3 + dyn.geometry.instanceCount + NR + 6;
           $('stat').textContent =
-            `${round(f)} fps. ${n.toLocaleString('en')} instances in ${R.info.render.calls} draw calls, ${T.main.width} by ${T.main.height}.`;
-          if (qMode === 'auto') {
-            slow = f < 50 ? slow + 1 : f > 58.5 ? slow - 0.34 : 0;
-            if (slow >= 2 && dyns > 0.5) {
-              dyns = max(0.5, dyns * 0.84);
-              slow = 0;
-              targets();
-            } else if (slow >= 2 && q !== 'low') {
-              q = 'low';
-              dyns = 0.9;
-              slow = 0;
-              targets();
-            } else if (slow <= -4 && dyns < 1) {
-              dyns = min(1, dyns * 1.1);
-              slow = 0;
-              targets();
-            }
-          }
+            `${round(fr / acc)} fps. ${n.toLocaleString('en')} instances in ${R.info.render.calls} draw calls, ${T.main.width} by ${T.main.height}.`;
           acc = fr = 0;
         }
         if ((hudT += dt) > 0.06) {
