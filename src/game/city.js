@@ -306,29 +306,27 @@ class City {
     this.b = inst(box, SLOTS * NB, BOXSPEC, mB);
     this.p = inst(box, SLOTS * NP, BOXSPEC, mP);
     this.s = inst(box, SLOTS * NS, BOXSPEC, mS);
-    this.have = new Array(SLOTS).fill(null);
+    this.first = null; // slot number at the start of the buffers
     this.race = false;
   }
   reset(race) {
     this.race = race;
-    this.have.fill(null);
+    this.first = null;
   }
   update(s) {
     const k0 = floor(s / SP) - 3;
-    let hit = false;
-    for (let k = k0; k < k0 + SLOTS; k++) {
-      const i = ((k % SLOTS) + SLOTS) % SLOTS;
-      if (this.have[i] !== k) {
-        this.have[i] = k;
-        this.gen(k, i);
-        hit = true;
-      }
-    }
-    if (hit) {
-      this.b.touch();
-      this.p.touch();
-      this.s.touch();
-    }
+    if (k0 === this.first) return;
+    // Slots stay in order from near to far. Near walls then hide far ones before their pixels are shaded.
+    const moved = this.first === null ? SLOTS : k0 - this.first,
+      keep = moved > 0 && moved < SLOTS ? SLOTS - moved : 0;
+    if (keep)
+      for (const m of [this.b, this.p, this.s])
+        for (const k in BOXSPEC) m.a[k].copyWithin(0, moved * (m.max / SLOTS) * BOXSPEC[k]);
+    for (let i = keep; i < SLOTS; i++) this.gen(k0 + i, i);
+    this.first = k0;
+    this.b.touch();
+    this.p.touch();
+    this.s.touch();
   }
   gen(k, i) {
     const R = rng(k * 7919 + 13),
