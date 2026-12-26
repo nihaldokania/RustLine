@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rustline night drive</title>
+    <meta
+      name="claude:search"
+      content="A 3D cyberpunk car racing game in the browser. You drive a rusty, scratched coupe through a wet neon city at night, either in a four-kilometre race against five AI rivals or in an endless run through traffic against the clock. You can switch between chase cameras and a driver's seat view with a turning steering wheel, dials and a mirror, and pedestrians walk the pavements. Eight rendering features can be switched live. Also known as a street racer or arcade racing game."
+    />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap"
+    />
+  </head>
+  <body>
+    <canvas id="c" aria-label="Rustline, a cyberpunk driving game"></canvas>
+
+    <div id="hud" hidden>
+      <div id="pts"><b id="score">0</b><span id="gate">Gate in 1000 m</span></div>
+      <div id="clock"><b id="time">40.0</b><span id="dist">Brickworks</span></div>
+      <div id="bars">
+        <div>
+          Boost<i><u id="bBoost"></u></i>
+        </div>
+        <div>
+          Hull<i><u id="bHull"></u></i>
+        </div>
+      </div>
+      <div id="spd"><b id="kmh">0</b> km/h</div>
+      <ol id="board"></ol>
+      <div id="tags" aria-hidden="true"></div>
+      <div id="count" role="status" hidden>
+        <div id="lamps"><i></i><i></i><i></i></div>
+        <b id="num">3</b>
+      </div>
+      <div id="say" role="status"></div>
+    </div>
+
+    <div id="pads">
+      <button id="pL" style="left: 16px; bottom: 22px" aria-label="Steer left">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+          <path d="M15 4 7 12l8 8" />
+        </svg>
+      </button>
+      <button id="pR" style="left: 106px; bottom: 22px" aria-label="Steer right">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3">
+          <path d="m9 4 8 8-8 8" />
+        </svg>
+      </button>
+      <button id="pB" style="right: 106px; bottom: 22px">Brake</button>
+      <button id="pV" style="right: 16px; bottom: 112px; width: 60px; height: 60px">View</button>
+      <button id="pN" style="right: 16px; bottom: 22px; border-color: var(--hot)">Boost</button>
+    </div>
+
+    <div id="menu" class="first">
+      <h1 id="mT">Rustline</h1>
+      <p id="mP">
+        Race five rivals over four wet kilometres, or run alone against the clock through traffic. Tuck in
+        behind another car to charge your boost.
+      </p>
+      <ol id="res" hidden></ol>
+      <div id="lvl" role="group" aria-label="Rival difficulty">
+        <span>Rivals</span><button value="easy">Easy</button><button value="normal">Normal</button
+        ><button value="hard">Hard</button>
+      </div>
+      <div id="music" role="group" aria-label="Track">
+        <span>Track</span><button value="built">Built-in</button><button value="mine">My songs</button
+        ><button value="off">Off</button>
+      </div>
+      <div id="mine" hidden>
+        <span id="trk"></span
+        ><label id="addl" tabindex="0"
+          >Add songs<input
+            id="files"
+            type="file"
+            accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.opus,.flac"
+            multiple /></label
+        ><button id="nx">Next</button><button id="clr">Remove all</button>
+      </div>
+      <div id="vols">
+        <div class="vol">
+          <button data-m="mus" aria-pressed="true">Music<em>70</em></button
+          ><input data-v="mus" type="range" min="0" max="100" step="5" value="70" aria-label="Music volume" />
+        </div>
+        <div class="vol">
+          <button data-m="snd" aria-pressed="true">Sound<em>70</em></button
+          ><input data-v="snd" type="range" min="0" max="100" step="5" value="70" aria-label="Sound volume" />
+        </div>
+      </div>
+      <div id="acts">
+        <button id="go" disabled>Loading</button><button id="alt" disabled>Endless run</button>
+      </div>
+      <div id="keys">
+        <span class="k"><b>WASD / arrows</b> drive</span><span class="k"><b>Shift</b> boost</span
+        ><span class="k"><b>Space</b> drift</span> <span class="k"><b>C</b> driver or chase view</span
+        ><span class="k"><b>P</b> pause</span><span class="k"><b>M</b> music</span
+        ><span class="k"><b>K</b> sound</span><span class="k"><b>N</b> next song</span
+        ><span class="k"><b>1 to 8</b> switch effects</span>
+      </div>
+    </div>
+
+    <details id="lab" open>
+      <summary>Settings</summary>
+      <div id="mix">
+        <div class="vol">
+          <button data-m="mus" aria-pressed="true">Music<em>70</em></button
+          ><input data-v="mus" type="range" min="0" max="100" step="5" value="70" aria-label="Music volume" />
+        </div>
+        <div class="vol">
+          <button data-m="snd" aria-pressed="true">Sound<em>70</em></button
+          ><input data-v="snd" type="range" min="0" max="100" step="5" value="70" aria-label="Sound volume" />
+        </div>
+      </div>
+      <div id="fx"></div>
+      <p id="stat">Measuring</p>
+      <div id="row">
+        <button id="bQ">Quality: auto</button><button id="bV">View: chase</button
+        ><button id="bF">Full screen</button>
+      </div>
+    </details>
+
+    <script type="module" src="/src/game/main.js"></script>
+  </body>
+</html>
